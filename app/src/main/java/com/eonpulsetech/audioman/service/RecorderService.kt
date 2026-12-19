@@ -1,4 +1,4 @@
-package com.eonpulsetech.audioman
+package com.eonpulsetech.audioman.service
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -9,6 +9,7 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.eonpulsetech.audioman.model.RecordingStore
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -48,7 +49,7 @@ class RecorderService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
 
-        val directory = File(getExternalFilesDir(null), "recordings").apply { mkdirs() }
+        val directory = RecordingStore.recordingDirectory(this)
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val output = File(directory, "rec_$timestamp.m4a")
         try {

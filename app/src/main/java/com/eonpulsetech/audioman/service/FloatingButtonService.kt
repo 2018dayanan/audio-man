@@ -1,4 +1,4 @@
-package com.eonpulsetech.audioman
+package com.eonpulsetech.audioman.service
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
