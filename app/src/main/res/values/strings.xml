@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Audio Manager</string>
+    <string name="accessibility_service_name">Audio Manager Floating Button</string>
+    <string name="a11y_description">Shows a floating button to start and stop audio recording.</string>
+</resources>
