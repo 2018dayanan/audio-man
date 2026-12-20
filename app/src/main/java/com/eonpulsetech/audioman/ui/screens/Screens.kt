@@ -83,6 +83,7 @@ fun AppFlow(
     onDeleteRecording: (File) -> Unit,
     onShareRecording: (File) -> Unit,
     isRecording: Boolean,
+    audioSyncMessage: String?,
     onToggleRecording: () -> Unit
 ) {
     var onboardingComplete by remember {
@@ -113,25 +114,46 @@ fun AppFlow(
                     hasAccount = true
                     showRegister = false
                     loggedIn = true
+                    refreshRecordings()
                 }
                 result
             },
             onGoToLogin = { showRegister = false }
         )
-        !loggedIn -> LoginScreen(
-            onLogin = { email, password ->
-                val result = authController.login(email, password)
-                if (result is ApiResult.Success) {
-                    profileName = result.data.name
-                    profileEmail = result.data.email
-                    sharedPreferences.edit().putBoolean("has_account", true).apply()
-                    hasAccount = true
-                    loggedIn = true
-                }
-                result
-            },
-            onGoToRegister = { showRegister = true }
-        )
+        !loggedIn -> {
+            val savedRememberMe = sharedPreferences.getBoolean("remember_me", false)
+            LoginScreen(
+                initialEmail = if (savedRememberMe) sharedPreferences.getString("remembered_email", "").orEmpty() else "",
+                initialPassword = if (savedRememberMe) sharedPreferences.getString("remembered_password", "").orEmpty() else "",
+                initialRememberMe = savedRememberMe,
+                onLogin = { email, password, rememberMe ->
+                    val result = authController.login(email, password)
+                    if (result is ApiResult.Success) {
+                        if (rememberMe) {
+                            sharedPreferences.edit()
+                                .putBoolean("remember_me", true)
+                                .putString("remembered_email", email.trim())
+                                .putString("remembered_password", password)
+                                .apply()
+                        } else {
+                            sharedPreferences.edit()
+                                .putBoolean("remember_me", false)
+                                .remove("remembered_email")
+                                .remove("remembered_password")
+                                .apply()
+                        }
+                        profileName = result.data.name
+                        profileEmail = result.data.email
+                        sharedPreferences.edit().putBoolean("has_account", true).apply()
+                        hasAccount = true
+                        loggedIn = true
+                        refreshRecordings()
+                    }
+                    result
+                },
+                onGoToRegister = { showRegister = true }
+            )
+        }
         else -> MainTabs(
             selectedTab = selectedTab,
             onTabSelected = { selectedTab = it },
@@ -159,6 +181,7 @@ fun AppFlow(
             onDeleteRecording = onDeleteRecording,
             onShareRecording = onShareRecording,
             isRecording = isRecording,
+            audioSyncMessage = audioSyncMessage,
             onToggleRecording = onToggleRecording
         )
     }
@@ -209,6 +232,7 @@ fun MainTabs(
     onDeleteRecording: (File) -> Unit,
     onShareRecording: (File) -> Unit,
     isRecording: Boolean,
+    audioSyncMessage: String?,
     onToggleRecording: () -> Unit
 ) {
     val showRecorder = selectedTab == "Home" || selectedTab == "Recordings"
@@ -297,7 +321,8 @@ fun MainTabs(
                     activeFile = activeFile,
                     onRenameRecording = onRenameRecording,
                     onDeleteRecording = onDeleteRecording,
-                    onShareRecording = onShareRecording
+                    onShareRecording = onShareRecording,
+                    audioSyncMessage = audioSyncMessage
                 )
                 else -> ProfileScreen(
                     onGrantPermissions = onGrantPermissions,
@@ -325,7 +350,8 @@ fun RecorderScreen(
     activeFile: File?,
     onRenameRecording: (File, String) -> Unit,
     onDeleteRecording: (File) -> Unit,
-    onShareRecording: (File) -> Unit
+    onShareRecording: (File) -> Unit,
+    audioSyncMessage: String?
 ) {
     var isRefreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -363,6 +389,13 @@ fun RecorderScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        audioSyncMessage?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }

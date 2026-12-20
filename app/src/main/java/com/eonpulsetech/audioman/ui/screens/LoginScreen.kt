@@ -2,11 +2,14 @@ package com.eonpulsetech.audioman.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -18,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
@@ -49,11 +53,15 @@ private fun inputFieldColors() = OutlinedTextFieldDefaults.colors(
 
 @Composable
 fun LoginScreen(
-    onLogin: suspend (email: String, password: String) -> ApiResult<User>,
+    initialEmail: String,
+    initialPassword: String,
+    initialRememberMe: Boolean,
+    onLogin: suspend (email: String, password: String, rememberMe: Boolean) -> ApiResult<User>,
     onGoToRegister: () -> Unit
 ) {
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf(initialEmail) }
+    var password by remember { mutableStateOf(initialPassword) }
+    var rememberMe by remember { mutableStateOf(initialRememberMe) }
     var error by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -85,6 +93,22 @@ fun LoginScreen(
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             singleLine = true
         )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+        ) {
+            Checkbox(
+                checked = rememberMe,
+                onCheckedChange = { rememberMe = it },
+                enabled = !isLoading,
+                colors = CheckboxDefaults.colors(
+                    checkedColor = Color.Black,
+                    uncheckedColor = Color.Black,
+                    checkmarkColor = Color.White
+                )
+            )
+            Text("Remember me", color = Color.Black)
+        }
         if (error.isNotBlank()) {
             Text(
                 error,
@@ -102,7 +126,7 @@ fun LoginScreen(
                 error = ""
                 isLoading = true
                 scope.launch {
-                    val result = onLogin(email, password)
+                    val result = onLogin(email, password, rememberMe)
                     isLoading = false
                     if (result is ApiResult.Error) {
                         error = result.errorMessage()

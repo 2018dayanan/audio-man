@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
                         shareRecording(file)
                     },
                     isRecording = uiState.isRecording,
+                    audioSyncMessage = uiState.audioSyncMessage,
                     onToggleRecording = {
                         if (!hasAudioPermission) requestMissingPermissions()
                         else appController.toggleRecording()
