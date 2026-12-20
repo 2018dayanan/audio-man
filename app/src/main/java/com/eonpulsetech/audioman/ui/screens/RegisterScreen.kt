@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,12 +19,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.eonpulsetech.audioman.model.ApiResult
 import com.eonpulsetech.audioman.model.User
 import kotlinx.coroutines.launch
+
+
+@Composable
+private fun inputFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = Color.Black,
+    unfocusedTextColor = Color.Black,
+    disabledTextColor = Color.Black,
+    focusedContainerColor = Color.White,
+    unfocusedContainerColor = Color.White,
+    disabledContainerColor = Color.White,
+    focusedBorderColor = Color.Black,
+    unfocusedBorderColor = Color.Black,
+    disabledBorderColor = Color.Black,
+    cursorColor = Color.Black,
+    focusedLabelColor = Color.Black,
+    unfocusedLabelColor = Color.Black,
+    disabledLabelColor = Color.Black,
+    focusedPlaceholderColor = Color.Black,
+    unfocusedPlaceholderColor = Color.Black
+)
 
 @Composable
 fun RegisterScreen(
@@ -50,6 +72,7 @@ fun RegisterScreen(
             name,
             { name = it },
             label = { Text("Name") },
+            colors = inputFieldColors(),
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -58,6 +81,7 @@ fun RegisterScreen(
             { email = it },
             label = { Text("Email") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            colors = inputFieldColors(),
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             singleLine = true
         )
@@ -66,6 +90,7 @@ fun RegisterScreen(
             { phone = it },
             label = { Text("Phone") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            colors = inputFieldColors(),
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             singleLine = true
         )
@@ -75,6 +100,7 @@ fun RegisterScreen(
             label = { Text("Password") },
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            colors = inputFieldColors(),
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             singleLine = true
         )
