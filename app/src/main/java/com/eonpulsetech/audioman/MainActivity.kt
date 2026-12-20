@@ -17,7 +17,9 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.eonpulsetech.audioman.controller.AppController
+import com.eonpulsetech.audioman.controller.AuthController
 import com.eonpulsetech.audioman.controller.PlaybackState
+import com.eonpulsetech.audioman.storage.SessionManager
 import com.eonpulsetech.audioman.ui.screens.AppFlow
 import com.eonpulsetech.audioman.ui.theme.MyApplicationTheme
 import java.io.File
@@ -25,6 +27,8 @@ import java.io.File
 class MainActivity : ComponentActivity() {
 
     private lateinit var appController: AppController
+    private lateinit var sessionManager: SessionManager
+    private lateinit var authController: AuthController
     private var hasAudioPermission by mutableStateOf(false)
 
     private val permissionLauncher = registerForActivityResult(
@@ -39,6 +43,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         appController = AppController(this)
+        sessionManager = SessionManager(this)
+        authController = AuthController(sessionManager)
         hasAudioPermission = ContextCompat.checkSelfPermission(
             this,
             Manifest.permission.RECORD_AUDIO
@@ -49,6 +55,8 @@ class MainActivity : ComponentActivity() {
                 val uiState by appController.uiState.collectAsState()
                 AppFlow(
                     sharedPreferences = getSharedPreferences("app_preferences", MODE_PRIVATE),
+                    sessionManager = sessionManager,
+                    authController = authController,
                     hasAudioPermission = hasAudioPermission,
                     permissionsLauncher = { requestMissingPermissions() },
                     onAccessibilitySettings = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },

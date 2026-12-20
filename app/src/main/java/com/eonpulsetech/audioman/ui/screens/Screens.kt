@@ -47,9 +47,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.eonpulsetech.audioman.controller.AuthController
 import com.eonpulsetech.audioman.controller.PlaybackState
-import com.eonpulsetech.audioman.model.AccountStore
+import com.eonpulsetech.audioman.model.ApiResult
 import com.eonpulsetech.audioman.model.Recording
+import com.eonpulsetech.audioman.storage.SessionManager
 import com.eonpulsetech.audioman.ui.widgets.PlaybackControls
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -62,6 +64,8 @@ data class UiState(
 @Composable
 fun AppFlow(
     sharedPreferences: SharedPreferences,
+    sessionManager: SessionManager,
+    authController: AuthController,
     hasAudioPermission: Boolean,
     permissionsLauncher: () -> Unit,
     onAccessibilitySettings: () -> Unit,
@@ -80,9 +84,9 @@ fun AppFlow(
     var onboardingComplete by remember {
         mutableStateOf(sharedPreferences.getBoolean("onboarding_complete", false))
     }
-    var loggedIn by remember {
-        mutableStateOf(sharedPreferences.getBoolean("logged_in", false))
-    }
+    var loggedIn by remember { mutableStateOf(sessionManager.isLoggedIn()) }
+    var profileName by remember { mutableStateOf(sessionManager.getUser()?.name.orEmpty()) }
+    var profileEmail by remember { mutableStateOf(sessionManager.getUser()?.email.orEmpty()) }
     var selectedTab by remember { mutableStateOf("Home") }
     var showRegister by remember { mutableStateOf(false) }
 
@@ -92,49 +96,37 @@ fun AppFlow(
             onboardingComplete = true
         })
         !loggedIn && showRegister -> RegisterScreen(
-            onRegister = { name, email, password ->
-                val created = AccountStore.register(sharedPreferences, name, email, password)
-                if (created) {
-                    sharedPreferences.edit()
-                        .putBoolean("logged_in", true)
-                        .putString("user_name", name.trim())
-                        .putString("user_email", email.trim())
-                        .apply()
+            onRegister = { name, email, phone, password ->
+                val result = authController.register(name, email, phone, password)
+                if (result is ApiResult.Success) {
+                    profileName = result.data.name
+                    profileEmail = result.data.email
                     showRegister = false
                     loggedIn = true
                 }
-                created
+                result
             },
             onGoToLogin = { showRegister = false }
         )
         !loggedIn -> LoginScreen(
             onLogin = { email, password ->
-                val name = AccountStore.login(sharedPreferences, email, password)
-                if (name == null) {
-                    false
-                } else {
-                    sharedPreferences.edit()
-                        .putBoolean("logged_in", true)
-                        .putString("user_name", name)
-                        .putString("user_email", email.trim())
-                        .apply()
+                val result = authController.login(email, password)
+                if (result is ApiResult.Success) {
+                    profileName = result.data.name
+                    profileEmail = result.data.email
                     loggedIn = true
-                    true
                 }
+                result
             },
             onGoToRegister = { showRegister = true }
         )
         else -> MainTabs(
             selectedTab = selectedTab,
             onTabSelected = { selectedTab = it },
-            profileName = sharedPreferences.getString("user_name", "").orEmpty(),
-            profileEmail = sharedPreferences.getString("user_email", "").orEmpty(),
+            profileName = profileName,
+            profileEmail = profileEmail,
             onLogout = {
-                sharedPreferences.edit()
-                    .putBoolean("logged_in", false)
-                    .remove("user_name")
-                    .remove("user_email")
-                    .apply()
+                sessionManager.clear()
                 selectedTab = "Home"
                 showRegister = false
                 loggedIn = false
