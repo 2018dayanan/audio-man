@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.eonpulsetech.audioman.controller.PlaybackState
+import com.eonpulsetech.audioman.model.AccountStore
 import com.eonpulsetech.audioman.model.Recording
 import com.eonpulsetech.audioman.ui.widgets.PlaybackControls
 import kotlinx.coroutines.delay
@@ -83,19 +84,61 @@ fun AppFlow(
         mutableStateOf(sharedPreferences.getBoolean("logged_in", false))
     }
     var selectedTab by remember { mutableStateOf("Home") }
+    var showRegister by remember { mutableStateOf(false) }
 
     when {
         !onboardingComplete -> OnboardingScreen(onContinue = {
             sharedPreferences.edit().putBoolean("onboarding_complete", true).apply()
             onboardingComplete = true
         })
-        !loggedIn -> LoginScreen(onLogin = {
-            sharedPreferences.edit().putBoolean("logged_in", true).apply()
-            loggedIn = true
-        })
+        !loggedIn && showRegister -> RegisterScreen(
+            onRegister = { name, email, password ->
+                val created = AccountStore.register(sharedPreferences, name, email, password)
+                if (created) {
+                    sharedPreferences.edit()
+                        .putBoolean("logged_in", true)
+                        .putString("user_name", name.trim())
+                        .putString("user_email", email.trim())
+                        .apply()
+                    showRegister = false
+                    loggedIn = true
+                }
+                created
+            },
+            onGoToLogin = { showRegister = false }
+        )
+        !loggedIn -> LoginScreen(
+            onLogin = { email, password ->
+                val name = AccountStore.login(sharedPreferences, email, password)
+                if (name == null) {
+                    false
+                } else {
+                    sharedPreferences.edit()
+                        .putBoolean("logged_in", true)
+                        .putString("user_name", name)
+                        .putString("user_email", email.trim())
+                        .apply()
+                    loggedIn = true
+                    true
+                }
+            },
+            onGoToRegister = { showRegister = true }
+        )
         else -> MainTabs(
             selectedTab = selectedTab,
             onTabSelected = { selectedTab = it },
+            profileName = sharedPreferences.getString("user_name", "").orEmpty(),
+            profileEmail = sharedPreferences.getString("user_email", "").orEmpty(),
+            onLogout = {
+                sharedPreferences.edit()
+                    .putBoolean("logged_in", false)
+                    .remove("user_name")
+                    .remove("user_email")
+                    .apply()
+                selectedTab = "Home"
+                showRegister = false
+                loggedIn = false
+            },
             recordings = recordingList,
             onRefresh = refreshRecordings,
             onItemSelected = onRecordingSelected,
@@ -137,50 +180,12 @@ fun OnboardingScreen(onContinue: () -> Unit) {
 }
 
 @Composable
-fun LoginScreen(onLogin: () -> Unit) {
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text("Welcome back", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            "Sign in to continue",
-            modifier = Modifier.padding(top = 8.dp, bottom = 24.dp)
-        )
-        OutlinedTextField(
-            email,
-            { email = it },
-            label = { Text("Email") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
-        OutlinedTextField(
-            password,
-            { password = it },
-            label = { Text("Password") },
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            singleLine = true
-        )
-        Button(
-            onClick = onLogin,
-            modifier = Modifier.fillMaxWidth().padding(top = 20.dp)
-        ) {
-            Text("Log in")
-        }
-        Text(
-            "Demo sign-in: authentication is not connected yet.",
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(top = 12.dp)
-        )
-    }
-}
-
-@Composable
 fun MainTabs(
     selectedTab: String,
     onTabSelected: (String) -> Unit,
+    profileName: String,
+    profileEmail: String,
+    onLogout: () -> Unit,
     recordings: List<Recording>,
     onRefresh: () -> Unit,
     onItemSelected: (File) -> Unit,
@@ -238,7 +243,10 @@ fun MainTabs(
                 else -> ProfileScreen(
                     onGrantPermissions = onGrantPermissions,
                     hasAudioPermission = hasAudioPermission,
-                    onAccessibilitySettings = onAccessibilitySettings
+                    onAccessibilitySettings = onAccessibilitySettings,
+                    profileName = profileName,
+                    profileEmail = profileEmail,
+                    onLogout = onLogout
                 )
             }
         }
