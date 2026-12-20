@@ -23,6 +23,11 @@ class RecorderService : Service() {
         const val ACTION_STOP = "com.eonpulsetech.audioman.STOP_RECORDING"
         private const val CHANNEL_ID = "audio_recording"
         private const val NOTIFICATION_ID = 1
+
+        // True while the microphone recorder is running.
+        @Volatile
+        var active: Boolean = false
+            private set
     }
 
     private var recorder: MediaRecorder? = null
@@ -74,9 +79,11 @@ class RecorderService : Service() {
             newRecorder.prepare()
             newRecorder.start()
             recorder = newRecorder
+            active = true
         } catch (exception: Exception) {
             recorder?.release()
             recorder = null
+            active = false
             output.delete()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -89,6 +96,7 @@ class RecorderService : Service() {
             active.release()
         }
         recorder = null
+        active = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -103,6 +111,7 @@ class RecorderService : Service() {
     override fun onDestroy() {
         recorder?.let { runCatching { it.stop() }; it.release() }
         recorder = null
+        active = false
         super.onDestroy()
     }
 }

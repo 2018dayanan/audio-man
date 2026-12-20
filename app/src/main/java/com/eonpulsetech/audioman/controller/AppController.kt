@@ -1,17 +1,25 @@
 package com.eonpulsetech.audioman.controller
 
+import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import com.eonpulsetech.audioman.model.Recording
 import com.eonpulsetech.audioman.model.RecordingStore
 import com.eonpulsetech.audioman.controller.PlaybackController
 import com.eonpulsetech.audioman.controller.PlaybackState
+import com.eonpulsetech.audioman.service.RecorderService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.io.File
 
 data class AppUiState(
@@ -24,7 +32,8 @@ data class AppUiState(
     val playbackPosition: Int = 0,
     val playbackDuration: Int = 0,
     val playbackSpeed: Float = 1f,
-    val isPlaying: Boolean = false
+    val isPlaying: Boolean = false,
+    val isRecording: Boolean = false
 )
 
 class AppController(
@@ -48,6 +57,39 @@ class AppController(
 
     init {
         refreshRecordings()
+    }
+
+    fun toggleRecording() {
+        val intent = Intent(context, RecorderService::class.java)
+        if (RecorderService.active) {
+            intent.action = RecorderService.ACTION_STOP
+            context.startService(intent)
+        } else {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+            intent.action = RecorderService.ACTION_START
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (_: Exception) {
+                return
+            }
+        }
+        scope.launch {
+            delay(400)
+            syncRecordingState()
+            refreshRecordings()
+        }
+    }
+
+    fun syncRecordingState() {
+        _uiState.update { it.copy(isRecording = RecorderService.active) }
     }
 
     fun refreshRecordings() {

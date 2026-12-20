@@ -82,6 +82,11 @@ class MainActivity : ComponentActivity() {
                     },
                     onShareRecording = { file ->
                         shareRecording(file)
+                    },
+                    isRecording = uiState.isRecording,
+                    onToggleRecording = {
+                        if (!hasAudioPermission) requestMissingPermissions()
+                        else appController.toggleRecording()
                     }
                 )
             }
@@ -91,6 +96,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         appController.refreshRecordings()
+        appController.syncRecordingState()
         hasAudioPermission = ContextCompat.checkSelfPermission(
             this,
             Manifest.permission.RECORD_AUDIO

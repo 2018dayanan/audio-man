@@ -26,6 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -34,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -79,7 +81,9 @@ fun AppFlow(
     activeRecording: File?,
     onRenameRecording: (File, String) -> Unit,
     onDeleteRecording: (File) -> Unit,
-    onShareRecording: (File) -> Unit
+    onShareRecording: (File) -> Unit,
+    isRecording: Boolean,
+    onToggleRecording: () -> Unit
 ) {
     var onboardingComplete by remember {
         mutableStateOf(sharedPreferences.getBoolean("onboarding_complete", false))
@@ -88,7 +92,11 @@ fun AppFlow(
     var profileName by remember { mutableStateOf(sessionManager.getUser()?.name.orEmpty()) }
     var profileEmail by remember { mutableStateOf(sessionManager.getUser()?.email.orEmpty()) }
     var selectedTab by remember { mutableStateOf("Home") }
-    var showRegister by remember { mutableStateOf(false) }
+    // Users with an account start at Login. New users start at Register.
+    var hasAccount by remember {
+        mutableStateOf(sharedPreferences.getBoolean("has_account", false))
+    }
+    var showRegister by remember { mutableStateOf(!hasAccount) }
 
     when {
         !onboardingComplete -> OnboardingScreen(onContinue = {
@@ -101,6 +109,8 @@ fun AppFlow(
                 if (result is ApiResult.Success) {
                     profileName = result.data.name
                     profileEmail = result.data.email
+                    sharedPreferences.edit().putBoolean("has_account", true).apply()
+                    hasAccount = true
                     showRegister = false
                     loggedIn = true
                 }
@@ -114,6 +124,8 @@ fun AppFlow(
                 if (result is ApiResult.Success) {
                     profileName = result.data.name
                     profileEmail = result.data.email
+                    sharedPreferences.edit().putBoolean("has_account", true).apply()
+                    hasAccount = true
                     loggedIn = true
                 }
                 result
@@ -128,6 +140,7 @@ fun AppFlow(
             onLogout = {
                 sessionManager.clear()
                 selectedTab = "Home"
+                // An account exists now, so send the user to Login after logout.
                 showRegister = false
                 loggedIn = false
             },
@@ -144,7 +157,9 @@ fun AppFlow(
             onAccessibilitySettings = onAccessibilitySettings,
             onRenameRecording = onRenameRecording,
             onDeleteRecording = onDeleteRecording,
-            onShareRecording = onShareRecording
+            onShareRecording = onShareRecording,
+            isRecording = isRecording,
+            onToggleRecording = onToggleRecording
         )
     }
 }
@@ -171,6 +186,7 @@ fun OnboardingScreen(onContinue: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainTabs(
     selectedTab: String,
@@ -191,9 +207,60 @@ fun MainTabs(
     onAccessibilitySettings: () -> Unit,
     onRenameRecording: (File, String) -> Unit,
     onDeleteRecording: (File) -> Unit,
-    onShareRecording: (File) -> Unit
+    onShareRecording: (File) -> Unit,
+    isRecording: Boolean,
+    onToggleRecording: () -> Unit
 ) {
+    val showRecorder = selectedTab == "Home" || selectedTab == "Recordings"
     Scaffold(
+        topBar = {
+            if (selectedTab == "Home") {
+                TopAppBar(
+                    title = { Text("Audi Man", fontWeight = FontWeight.SemiBold) },
+                    actions = {
+                        IconButton(onClick = onToggleRecording) {
+                            Text(
+                                if (isRecording) "\u23F9" else "\u23FA",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = if (isRecording)
+                                    MaterialTheme.colorScheme.error
+                                else
+                                    MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isRecording)
+                                            MaterialTheme.colorScheme.errorContainer
+                                        else
+                                            MaterialTheme.colorScheme.primaryContainer
+                                    )
+                                    .padding(8.dp)
+                            )
+                        }
+                    }
+                )
+            }
+        },
+        floatingActionButton = {
+            if (showRecorder) {
+                FloatingActionButton(
+                    onClick = onToggleRecording,
+                    containerColor = if (isRecording)
+                        MaterialTheme.colorScheme.error
+                    else
+                        MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = if (isRecording)
+                        MaterialTheme.colorScheme.onError
+                    else
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                ) {
+                    Text(
+                        if (isRecording) "\u23F9" else "\u23FA",
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                }
+            }
+        },
         bottomBar = {
             NavigationBar {
                 listOf("Home", "Recordings", "Profile").forEach { tab ->
@@ -277,7 +344,7 @@ fun RecorderScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {
