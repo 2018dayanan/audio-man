@@ -1,7 +1,9 @@
 package com.eonpulsetech.audioman.service
 
+import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -78,6 +80,9 @@ class FloatingButtonService : AccessibilityService() {
 
     private fun toggleRecording() {
         val next = !recording
+        if (next && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return
+        }
         val intent = Intent(this, RecorderService::class.java).apply {
             action = if (next) RecorderService.ACTION_START else RecorderService.ACTION_STOP
         }
@@ -87,7 +92,7 @@ class FloatingButtonService : AccessibilityService() {
             recording = next
             button?.background = circle(if (recording) Color.rgb(46, 125, 50) else Color.RED)
             button?.setImageResource(if (recording) android.R.drawable.ic_media_pause else android.R.drawable.ic_btn_speak_now)
-        } catch (_: RuntimeException) {
+        } catch (_: Exception) {
             // The operating system can reject microphone foreground-service starts.
         }
     }

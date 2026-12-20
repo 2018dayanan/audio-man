@@ -15,6 +15,7 @@ import com.eonpulsetech.audioman.ui.widgets.PermissionButtons
 @Composable
 fun ProfileScreen(
     onGrantPermissions: () -> Unit,
+    hasAudioPermission: Boolean,
     onAccessibilitySettings: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
@@ -29,6 +30,7 @@ fun ProfileScreen(
         Spacer(Modifier.height(12.dp))
         PermissionButtons(
             onGrantPermissions = onGrantPermissions,
+            hasAudioPermission = hasAudioPermission,
             onAccessibilitySettings = onAccessibilitySettings
         )
     }

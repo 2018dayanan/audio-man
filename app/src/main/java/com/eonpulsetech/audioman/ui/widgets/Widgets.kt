@@ -31,13 +31,20 @@ import com.eonpulsetech.audioman.controller.PlaybackState
 @Composable
 fun PermissionButtons(
     onGrantPermissions: () -> Unit,
+    hasAudioPermission: Boolean,
     onAccessibilitySettings: () -> Unit
 ) {
+    Text(
+        if (hasAudioPermission) "Microphone: allowed" else "Microphone: not allowed",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(Modifier.height(8.dp))
     Button(
         onClick = onGrantPermissions,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Text("Grant permissions")
+        Text(if (hasAudioPermission) "Permissions granted" else "Grant permissions")
     }
     Spacer(Modifier.height(8.dp))
     Button(

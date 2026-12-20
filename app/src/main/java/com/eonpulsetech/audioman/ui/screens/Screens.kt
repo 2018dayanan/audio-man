@@ -61,6 +61,7 @@ data class UiState(
 @Composable
 fun AppFlow(
     sharedPreferences: SharedPreferences,
+    hasAudioPermission: Boolean,
     permissionsLauncher: () -> Unit,
     onAccessibilitySettings: () -> Unit,
     refreshRecordings: () -> Unit,
@@ -78,7 +79,9 @@ fun AppFlow(
     var onboardingComplete by remember {
         mutableStateOf(sharedPreferences.getBoolean("onboarding_complete", false))
     }
-    var loggedIn by remember { mutableStateOf(false) }
+    var loggedIn by remember {
+        mutableStateOf(sharedPreferences.getBoolean("logged_in", false))
+    }
     var selectedTab by remember { mutableStateOf("Home") }
 
     when {
@@ -86,7 +89,10 @@ fun AppFlow(
             sharedPreferences.edit().putBoolean("onboarding_complete", true).apply()
             onboardingComplete = true
         })
-        !loggedIn -> LoginScreen(onLogin = { loggedIn = true })
+        !loggedIn -> LoginScreen(onLogin = {
+            sharedPreferences.edit().putBoolean("logged_in", true).apply()
+            loggedIn = true
+        })
         else -> MainTabs(
             selectedTab = selectedTab,
             onTabSelected = { selectedTab = it },
@@ -99,6 +105,7 @@ fun AppFlow(
             onPlaybackSeek = onPlaybackSeek,
             activeFile = activeRecording,
             onGrantPermissions = permissionsLauncher,
+            hasAudioPermission = hasAudioPermission,
             onAccessibilitySettings = onAccessibilitySettings,
             onRenameRecording = onRenameRecording,
             onDeleteRecording = onDeleteRecording,
@@ -183,6 +190,7 @@ fun MainTabs(
     onPlaybackSeek: (Int) -> Unit,
     activeFile: File?,
     onGrantPermissions: () -> Unit,
+    hasAudioPermission: Boolean,
     onAccessibilitySettings: () -> Unit,
     onRenameRecording: (File, String) -> Unit,
     onDeleteRecording: (File) -> Unit,
@@ -229,6 +237,7 @@ fun MainTabs(
                 )
                 else -> ProfileScreen(
                     onGrantPermissions = onGrantPermissions,
+                    hasAudioPermission = hasAudioPermission,
                     onAccessibilitySettings = onAccessibilitySettings
                 )
             }
