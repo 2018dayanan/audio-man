@@ -79,6 +79,7 @@ fun AppFlow(
     recordingList: List<Recording>,
     onRecordingSelected: (File) -> Unit,
     playbackState: PlaybackState,
+    playbackPosition: Int,
     onPlaybackToggle: () -> Unit,
     onPlaybackSpeed: (Float) -> Unit,
     onPlaybackSeek: (Int) -> Unit,
@@ -186,6 +187,7 @@ fun AppFlow(
             onRefresh = refreshRecordings,
             onItemSelected = onRecordingSelected,
             playbackState = playbackState,
+            playbackPosition = playbackPosition,
             onPlaybackToggle = onPlaybackToggle,
             onPlaybackSpeed = onPlaybackSpeed,
             onPlaybackSeek = onPlaybackSeek,
@@ -249,6 +251,7 @@ fun MainTabs(
     onRefresh: () -> Unit,
     onItemSelected: (File) -> Unit,
     playbackState: PlaybackState,
+    playbackPosition: Int,
     onPlaybackToggle: () -> Unit,
     onPlaybackSpeed: (Float) -> Unit,
     onPlaybackSeek: (Int) -> Unit,
@@ -276,6 +279,9 @@ fun MainTabs(
     onToggleRecording: () -> Unit
 ) {
     val showRecorder = selectedTab == "Home" || selectedTab == "Recordings"
+    // Build the playback state from the slow position here, so the recording
+    // list only recomposes about once a second while audio is playing.
+    val stateForTabs = playbackState.copy(position = playbackPosition)
     Scaffold(
         topBar = {
             if (selectedTab == "Home") {
@@ -355,7 +361,7 @@ fun MainTabs(
                     recordings = recordings,
                     onRefresh = onRefresh,
                     onItemSelected = onItemSelected,
-                    playbackState = playbackState,
+                    playbackState = stateForTabs,
                     onPlaybackToggle = onPlaybackToggle,
                     onPlaybackSpeed = onPlaybackSpeed,
                     onPlaybackSeek = onPlaybackSeek,
@@ -500,7 +506,11 @@ fun RecorderScreen(
                     }
                 }
             } else {
-                items(recordings, key = { it.file.absolutePath }) { recording ->
+                items(
+                    recordings,
+                    key = { it.file.absolutePath },
+                    contentType = { "recording" }
+                ) { recording ->
                     val isActive = activeFile == recording.file
                     RecordingCard(
                         recording = recording,

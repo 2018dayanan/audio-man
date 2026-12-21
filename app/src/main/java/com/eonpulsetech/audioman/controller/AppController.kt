@@ -23,6 +23,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -70,7 +72,6 @@ class AppController(
         _uiState.update {
             it.copy(
                 activeRecording = state.activeFile,
-                playbackPosition = state.position,
                 playbackDuration = state.duration,
                 playbackSpeed = state.speed,
                 isPlaying = state.isPlaying
@@ -78,8 +79,13 @@ class AppController(
         }
     }
 
+    /** The playback position, updated at most once per second. */
+    val playbackPosition: SharedFlow<Int> = playback.positionFlow
+
     init {
         refreshRecordings()
+        // Emits the position once a second. The list only needs this slow value.
+        playback.startPositionUpdates()
     }
 
     fun toggleRecording() {
@@ -107,7 +113,15 @@ class AppController(
         scope.launch {
             delay(400)
             syncRecordingState()
-            refreshRecordings()
+            // Only rescan when the folder actually changed. Scanning on every
+            // tick and writing a new list made the visible rows rebuild
+            // constantly while recording, which felt slow when scrolling.
+            val before = RecordingStore.listRecordings(context)
+            delay(1000)
+            val after = RecordingStore.listRecordings(context)
+            if (before.size != after.size || before.map { it.file.absolutePath } != after.map { it.file.absolutePath }) {
+                _uiState.update { it.copy(recordings = after) }
+            }
         }
     }
 

@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MyApplicationTheme {
                 val uiState by appController.uiState.collectAsState()
+                val playbackPosition by appController.playbackPosition.collectAsState(initial = 0)
                 AppFlow(
                     sharedPreferences = getSharedPreferences("app_preferences", MODE_PRIVATE),
                     sessionManager = sessionManager,
@@ -62,11 +63,12 @@ class MainActivity : ComponentActivity() {
                     onAccessibilitySettings = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                     refreshRecordings = { appController.refreshRecordings() },
                     recordingList = uiState.recordings,
+                    playbackPosition = playbackPosition,
                     onRecordingSelected = { file -> appController.onRecordingSelected(file) },
                     playbackState = PlaybackState(
                         activeFile = uiState.activeRecording,
                         isPlaying = uiState.isPlaying,
-                        position = uiState.playbackPosition,
+                        position = playbackPosition,
                         duration = uiState.playbackDuration,
                         speed = uiState.playbackSpeed
                     ),

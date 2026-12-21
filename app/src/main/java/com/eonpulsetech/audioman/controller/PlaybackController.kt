@@ -1,7 +1,12 @@
 package com.eonpulsetech.audioman.controller
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -25,6 +30,29 @@ class PlaybackController(
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
 
     fun stateSnapshot(): PlaybackState = _state.value
+
+    /**
+     * A slow stream of the playback position, at most once per second.
+     * Keeping this separate from the shared UI state means the recording
+     * list does not recompose while the audio is playing.
+     */
+    private val _position = MutableSharedFlow<Int>(extraBufferCapacity = 1)
+    val positionFlow: SharedFlow<Int> = _position.asSharedFlow()
+
+    private var lastEmitted = -1
+
+    fun startPositionUpdates() {
+        scope.launch {
+            while (isActive) {
+                delay(1000L)
+                val pos = player?.currentPosition ?: -1
+                if (pos >= 0 && pos != lastEmitted) {
+                    lastEmitted = pos
+                    _position.tryEmit(pos)
+                }
+            }
+        }
+    }
 
     private var player: android.media.MediaPlayer? = null
 
