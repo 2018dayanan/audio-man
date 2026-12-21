@@ -31,6 +31,7 @@ class RecorderService : Service() {
     }
 
     private var recorder: MediaRecorder? = null
+    private var outputFile: File? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -79,10 +80,12 @@ class RecorderService : Service() {
             newRecorder.prepare()
             newRecorder.start()
             recorder = newRecorder
+            outputFile = output
             active = true
         } catch (exception: Exception) {
             recorder?.release()
             recorder = null
+            outputFile = null
             active = false
             output.delete()
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -91,11 +94,17 @@ class RecorderService : Service() {
     }
 
     private fun stopRecording() {
-        recorder?.let { active ->
-            runCatching { active.stop() }
-            active.release()
+        val current = recorder
+        val file = outputFile
+        if (current != null) {
+            val stopped = runCatching { current.stop() }
+            runCatching { current.release() }
+            // A stop that fails (for example, a very short recording) leaves an
+            // incomplete MP4 without a moov atom. Do not keep a broken file.
+            if (stopped.isFailure && file != null) runCatching { file.delete() }
         }
         recorder = null
+        outputFile = null
         active = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -111,6 +120,7 @@ class RecorderService : Service() {
     override fun onDestroy() {
         recorder?.let { runCatching { it.stop() }; it.release() }
         recorder = null
+        outputFile = null
         active = false
         super.onDestroy()
     }

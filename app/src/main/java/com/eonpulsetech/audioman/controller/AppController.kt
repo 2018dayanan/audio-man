@@ -12,6 +12,7 @@ import com.eonpulsetech.audioman.model.RecordingStore
 import com.eonpulsetech.audioman.model.AudioRecord
 import com.eonpulsetech.audioman.model.AudioAiResult
 import com.eonpulsetech.audioman.model.AudioChatMessage
+import com.eonpulsetech.audioman.model.ChatConversation
 import com.eonpulsetech.audioman.controller.PlaybackController
 import com.eonpulsetech.audioman.controller.PlaybackState
 import com.eonpulsetech.audioman.service.RecorderService
@@ -48,7 +49,9 @@ data class AppUiState(
     val aiMessage: String? = null,
     val aiTranscript: String? = null,
     val aiSummary: String? = null,
-    val chatMessages: List<AudioChatMessage> = emptyList()
+    val chatMessages: List<AudioChatMessage> = emptyList(),
+    val chatConversations: List<ChatConversation> = emptyList(),
+    val activeConversationId: Int? = null
 )
 
 class AppController(
@@ -127,8 +130,15 @@ class AppController(
                 }
                 // Upload every local file that has no persisted remote ID. Do not match
                 // by title: older recordings often share generic timestamp-based names.
+                // Skip unfinished recordings: the recorder writes the MP4 index only on stop.
+                var incompleteCount = 0
                 files.forEach { recording ->
                     val path = recording.file.absolutePath
+                    if (!RecordingStore.isCompleteRecording(recording.file)) {
+                        incompleteCount++
+                        return@forEach
+                    }
+                    if (RecorderService.active) return@forEach
                     val shouldUpload = synchronized(uploadsInProgress) {
                         if (audioIds.contains(path) || !uploadsInProgress.add(path)) false else true
                     }
@@ -152,6 +162,16 @@ class AppController(
                     _uiState.update { it.copy(audioSyncMessage = exception.message ?: "Could not refresh server recordings") }
                 }
                 if (!failed) _uiState.update { it.copy(audioSyncMessage = null) }
+                if (incompleteCount > 0 && !failed) {
+                    _uiState.update {
+                        it.copy(
+                            audioSyncMessage = if (incompleteCount == 1)
+                                "1 recording is incomplete and was not uploaded. Record it again."
+                            else
+                                "$incompleteCount recordings are incomplete and were not uploaded. Record them again."
+                        )
+                    }
+                }
             }
         }
     }
@@ -188,6 +208,8 @@ class AppController(
         if (cleanQuestion.isEmpty()) return
         val previous = _uiState.value.chatMessages
         val history = previous.takeLast(12)
+        val conversationId = _uiState.value.activeConversationId
+        val requestedAudioRecordId = recordId
         _uiState.update {
             it.copy(
                 aiBusy = true,
@@ -198,13 +220,14 @@ class AppController(
         scope.launch {
             try {
                 val answer = withContext(Dispatchers.IO) {
-                    if (recordId == null) {
-                        audioRepository.generalChat(cleanQuestion, history)
+                    if (requestedAudioRecordId == null) {
+                        audioRepository.generalChat(cleanQuestion, history, conversationId)
                     } else {
-                        audioRepository.chat(recordId, cleanQuestion, history)
+                        audioRepository.chat(requestedAudioRecordId, cleanQuestion, history, conversationId)
                     }
                 }
-                _uiState.update { it.copy(aiBusy = false, chatMessages = it.chatMessages + AudioChatMessage("assistant", answer)) }
+                _uiState.update { it.copy(aiBusy = false, activeConversationId = answer.second, chatMessages = it.chatMessages + AudioChatMessage("assistant", answer.first)) }
+                refreshChatConversations()
             } catch (exception: Exception) {
                 _uiState.update { it.copy(aiBusy = false, aiMessage = exception.message ?: "AI chat failed") }
             }
@@ -212,7 +235,35 @@ class AppController(
     }
 
     fun resetAiConversation() {
-        _uiState.update { it.copy(aiMessage = null, aiTranscript = null, aiSummary = null, chatMessages = emptyList()) }
+        _uiState.update { it.copy(aiMessage = null, aiTranscript = null, aiSummary = null, chatMessages = emptyList(), activeConversationId = null) }
+    }
+
+    fun refreshChatConversations() {
+        if (!session.isLoggedIn()) return
+        scope.launch(Dispatchers.IO) {
+            runCatching { audioRepository.conversations() }.onSuccess { conversations ->
+                _uiState.update { it.copy(chatConversations = conversations) }
+            }
+        }
+    }
+
+    fun openChatConversation(id: Int) {
+        scope.launch(Dispatchers.IO) {
+            runCatching { audioRepository.conversation(id) }.onSuccess { conversation ->
+                _uiState.update {
+                    it.copy(
+                        activeConversationId = conversation.id,
+                        chatMessages = conversation.messages,
+                        chatConversations = it.chatConversations,
+                        aiMessage = null,
+                        aiTranscript = null,
+                        aiSummary = null
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update { it.copy(aiMessage = error.message ?: "Could not load chat history") }
+            }
+        }
     }
 
     fun onAccessibilitySettings() {

@@ -34,4 +34,29 @@ data class AudioRecord(
 
 data class AudioChatMessage(val role: String, val content: String)
 
+data class ChatConversation(
+    val id: Int,
+    val title: String,
+    val audioRecordId: Int?,
+    val updatedAt: String,
+    val messages: List<AudioChatMessage>
+) {
+    companion object {
+        fun fromJson(json: org.json.JSONObject): ChatConversation {
+            val messages = json.optJSONArray("messages") ?: org.json.JSONArray()
+            return ChatConversation(
+                id = json.getInt("id"),
+                title = json.optString("title", "Chat"),
+                audioRecordId = if (json.isNull("audio_record_id")) null else json.optInt("audio_record_id"),
+                updatedAt = json.optString("updated_at"),
+                messages = (0 until messages.length()).mapNotNull { index ->
+                    messages.optJSONObject(index)?.let {
+                        AudioChatMessage(it.optString("role"), it.optString("content"))
+                    }
+                }
+            )
+        }
+    }
+}
+
 data class AudioAiResult(val audioRecordId: Int, val transcript: String, val summary: String)

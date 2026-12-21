@@ -4,6 +4,7 @@ import com.eonpulsetech.audioman.config.ApiConstants
 import com.eonpulsetech.audioman.model.AudioRecord
 import com.eonpulsetech.audioman.model.AudioAiResult
 import com.eonpulsetech.audioman.model.AudioChatMessage
+import com.eonpulsetech.audioman.model.ChatConversation
 import com.eonpulsetech.audioman.storage.SessionManager
 import org.json.JSONArray
 import org.json.JSONObject
@@ -43,22 +44,34 @@ class AudioApi(private val session: SessionManager) {
         )
     }
 
-    fun chat(id: Int, question: String, history: List<AudioChatMessage>): String =
-        askAi("${ApiConstants.AUDIO_URL}/$id/chat", question, history)
+    fun chat(id: Int, question: String, history: List<AudioChatMessage>, conversationId: Int?): Pair<String, Int> =
+        askAi("${ApiConstants.AUDIO_URL}/$id/chat", question, history, conversationId)
 
     /** Normal text chat, with no audio attached. */
-    fun generalChat(question: String, history: List<AudioChatMessage>): String =
-        askAi(ApiConstants.AI_CHAT_URL, question, history)
+    fun generalChat(question: String, history: List<AudioChatMessage>, conversationId: Int?): Pair<String, Int> =
+        askAi(ApiConstants.AI_CHAT_URL, question, history, conversationId)
 
-    private fun askAi(endpoint: String, question: String, history: List<AudioChatMessage>): String {
+    fun conversations(): List<ChatConversation> = requestList(ApiConstants.AI_CONVERSATIONS_URL).let { array ->
+        (0 until array.length()).mapNotNull { index ->
+            array.optJSONObject(index)?.let(ChatConversation::fromJson)
+        }
+    }
+
+    fun conversation(id: Int): ChatConversation = ChatConversation.fromJson(
+        unwrap(request("GET", "${ApiConstants.AI_CONVERSATIONS_URL}/$id")) as JSONObject
+    )
+
+    private fun askAi(endpoint: String, question: String, history: List<AudioChatMessage>, conversationId: Int? = null): Pair<String, Int> {
         val historyJson = JSONArray()
         history.takeLast(12).forEach { message ->
             historyJson.put(JSONObject().put("role", message.role).put("content", message.content))
         }
         val body = JSONObject().put("question", question).put("history", historyJson)
+        conversationId?.let { body.put("conversation_id", it) }
         val data = unwrap(postJson(endpoint, body)) as JSONObject
-        return data.optString("answer").takeIf { it.isNotBlank() }
+        val answer = data.optString("answer").takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("The AI returned an empty answer")
+        return answer to data.optInt("conversation_id", conversationId ?: -1)
     }
 
     private fun postJson(endpoint: String, body: JSONObject): JSONObject {

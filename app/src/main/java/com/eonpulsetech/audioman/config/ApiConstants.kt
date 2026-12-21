@@ -11,6 +11,7 @@ object ApiConstants {
     const val LOGIN_URL = BASE_URL + LOGIN_PATH
     const val AUDIO_URL = BASE_URL + AUDIO_PATH
     const val AI_CHAT_URL = BASE_URL + AI_CHAT_PATH
+    const val AI_CONVERSATIONS_URL = BASE_URL + "/ai/conversations"
 
     const val CONNECT_TIMEOUT_MS = 15000
     const val READ_TIMEOUT_MS = 15000

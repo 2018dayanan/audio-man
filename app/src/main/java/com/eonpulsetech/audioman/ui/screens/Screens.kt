@@ -93,8 +93,11 @@ fun AppFlow(
     aiTranscript: String?,
     aiSummary: String?,
     chatMessages: List<AudioChatMessage>,
+    chatConversations: List<com.eonpulsetech.audioman.model.ChatConversation>,
     onSummarizeAudio: (Int) -> Unit,
     onChatAboutAudio: (Int?, String) -> Unit,
+    onRefreshChatHistory: () -> Unit,
+    onOpenChatConversation: (Int) -> Unit,
     onResetAiConversation: () -> Unit,
     onToggleRecording: () -> Unit
 ) {
@@ -200,8 +203,11 @@ fun AppFlow(
             aiTranscript = aiTranscript,
             aiSummary = aiSummary,
             chatMessages = chatMessages,
+            chatConversations = chatConversations,
             onSummarizeAudio = onSummarizeAudio,
             onChatAboutAudio = onChatAboutAudio,
+            onRefreshChatHistory = onRefreshChatHistory,
+            onOpenChatConversation = onOpenChatConversation,
             onResetAiConversation = onResetAiConversation,
             onToggleRecording = onToggleRecording
         )
@@ -260,8 +266,11 @@ fun MainTabs(
     aiTranscript: String?,
     aiSummary: String?,
     chatMessages: List<AudioChatMessage>,
+    chatConversations: List<com.eonpulsetech.audioman.model.ChatConversation>,
     onSummarizeAudio: (Int) -> Unit,
     onChatAboutAudio: (Int?, String) -> Unit,
+    onRefreshChatHistory: () -> Unit,
+    onOpenChatConversation: (Int) -> Unit,
     onResetAiConversation: () -> Unit,
     onToggleRecording: () -> Unit
 ) {
@@ -362,7 +371,10 @@ fun MainTabs(
                     transcript = aiTranscript,
                     summary = aiSummary,
                     chatMessages = chatMessages,
+                    conversations = chatConversations,
                     onRefresh = onRefresh,
+                    onRefreshHistory = onRefreshChatHistory,
+                    onOpenConversation = onOpenChatConversation,
                     onSummarize = onSummarizeAudio,
                     onSendMessage = onChatAboutAudio,
                     onReset = onResetAiConversation

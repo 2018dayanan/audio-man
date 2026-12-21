@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.eonpulsetech.audioman.model.AudioChatMessage
 import com.eonpulsetech.audioman.model.AudioRecord
+import com.eonpulsetech.audioman.model.ChatConversation
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,7 +59,10 @@ fun AudioAiScreen(
     transcript: String?,
     summary: String?,
     chatMessages: List<AudioChatMessage>,
+    conversations: List<ChatConversation>,
     onRefresh: () -> Unit,
+    onRefreshHistory: () -> Unit,
+    onOpenConversation: (Int) -> Unit,
     onSummarize: (Int) -> Unit,
     onSendMessage: (Int?, String) -> Unit,
     onReset: () -> Unit
@@ -66,6 +70,7 @@ fun AudioAiScreen(
     var attachedRecordId by remember { mutableStateOf<Int?>(null) }
     var question by remember { mutableStateOf("") }
     var showPicker by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val attached = records.firstOrNull { it.id == attachedRecordId }
     val displayedSummary = summary ?: attached?.summary
@@ -114,6 +119,9 @@ fun AudioAiScreen(
                 }
                 IconButton(onClick = onRefresh, enabled = !isBusy) {
                     Text("↻", style = MaterialTheme.typography.titleLarge)
+                }
+                TextButton(onClick = { showHistory = true; onRefreshHistory() }, enabled = !isBusy) {
+                    Text("History")
                 }
             }
         }
@@ -401,6 +409,45 @@ fun AudioAiScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (showHistory) {
+        ModalBottomSheet(
+            onDismissRequest = { showHistory = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Text("Chat history", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(12.dp))
+                if (conversations.isEmpty()) {
+                    Text("No saved chats yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        itemsIndexed(conversations, key = { _, conversation -> conversation.id }) { _, conversation ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable(enabled = !isBusy) {
+                                    showHistory = false
+                                    attachedRecordId = conversation.audioRecordId
+                                    onOpenConversation(conversation.id)
+                                },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                                    Text(conversation.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                    Text(
+                                        conversation.messages.lastOrNull()?.content.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
             }
         }
     }
