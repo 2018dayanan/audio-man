@@ -23,7 +23,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -66,16 +65,18 @@ class AppController(
     private val audioRepository = AudioRepository(AudioApi(session))
     private val audioIds = context.getSharedPreferences("audio_record_ids", Context.MODE_PRIVATE)
     private val uploadsInProgress = mutableSetOf<String>()
+    private val syncInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
     private val recordsByPath = mutableMapOf<String, com.eonpulsetech.audioman.model.AudioRecord>()
 
     private val playback = PlaybackController(scope) { state ->
-        _uiState.update {
-            it.copy(
+        _uiState.update { current ->
+            val next = current.copy(
                 activeRecording = state.activeFile,
                 playbackDuration = state.duration,
                 playbackSpeed = state.speed,
                 isPlaying = state.isPlaying
             )
+            if (next == current) current else next
         }
     }
 
@@ -83,7 +84,7 @@ class AppController(
     val playbackPosition: SharedFlow<Int> = playback.positionFlow
 
     init {
-        refreshRecordings()
+        refreshRecordings(syncRemote = false)
         // Emits the position once a second. The list only needs this slow value.
         playback.startPositionUpdates()
     }
@@ -129,33 +130,35 @@ class AppController(
         _uiState.update { it.copy(isRecording = RecorderService.active) }
     }
 
-    fun refreshRecordings() {
-        val files = RecordingStore.listRecordings(context)
-        _uiState.update { it.copy(recordings = files) }
-        if (session.isLoggedIn()) {
-            scope.launch(Dispatchers.IO) {
+    fun refreshRecordings(syncRemote: Boolean = true) {
+        scope.launch(Dispatchers.IO) {
+            if (syncRemote && !syncInProgress.compareAndSet(false, true)) return@launch
+            try {
+            val files = RecordingStore.listRecordings(context)
+            _uiState.update { current ->
+                val sameFiles = current.recordings.size == files.size &&
+                    current.recordings.indices.all { index ->
+                        current.recordings[index].file.absolutePath == files[index].file.absolutePath &&
+                            current.recordings[index].sizeKB == files[index].sizeKB
+                    }
+                if (sameFiles) current else current.copy(recordings = files)
+            }
+            if (syncRemote && session.isLoggedIn()) {
                 _uiState.update { it.copy(audioSyncMessage = "Syncing recordings…") }
                 var failed = false
-                try {
-                    _uiState.update { it.copy(remoteAudioRecords = audioRepository.list()) }
-                } catch (exception: Exception) {
-                    failed = true
-                    _uiState.update { it.copy(audioSyncMessage = exception.message ?: "Could not load server recordings") }
-                }
                 // Upload every local file that has no persisted remote ID. Do not match
                 // by title: older recordings often share generic timestamp-based names.
                 // Skip unfinished recordings: the recorder writes the MP4 index only on stop.
                 var incompleteCount = 0
                 files.forEach { recording ->
                     val path = recording.file.absolutePath
+                    if (audioIds.contains(path)) return@forEach
+                    if (RecorderService.active) return@forEach
                     if (!RecordingStore.isCompleteRecording(recording.file)) {
                         incompleteCount++
                         return@forEach
                     }
-                    if (RecorderService.active) return@forEach
-                    val shouldUpload = synchronized(uploadsInProgress) {
-                        if (audioIds.contains(path) || !uploadsInProgress.add(path)) false else true
-                    }
+                    val shouldUpload = synchronized(uploadsInProgress) { uploadsInProgress.add(path) }
                     if (!shouldUpload) return@forEach
                     try {
                         val remote = audioRepository.upload(recording.file, recording.name)
@@ -187,6 +190,27 @@ class AppController(
                     }
                 }
             }
+            } catch (exception: Exception) {
+                if (syncRemote) {
+                    _uiState.update {
+                        it.copy(audioSyncMessage = exception.message ?: "Could not refresh recordings")
+                    }
+                }
+            } finally {
+                if (syncRemote) syncInProgress.set(false)
+            }
+        }
+    }
+
+    fun loadRemoteAudioRecords() {
+        if (!session.isLoggedIn()) return
+        scope.launch(Dispatchers.IO) {
+            runCatching { audioRepository.list() }.onSuccess { records ->
+                _uiState.update { current ->
+                    if (current.remoteAudioRecords == records) current
+                    else current.copy(remoteAudioRecords = records)
+                }
+            }
         }
     }
 
@@ -209,7 +233,7 @@ class AppController(
                         }
                     )
                 }
-                refreshRecordings()
+                refreshRecordings(syncRemote = false)
             } catch (exception: Exception) {
                 _uiState.update { it.copy(aiBusy = false, aiMessage = exception.message ?: "Could not summarize recording") }
             }
@@ -307,7 +331,7 @@ class AppController(
                     audioIds.edit().remove(oldPath).putInt(renamed.absolutePath, remoteId).apply()
                     recordsByPath.remove(oldPath)?.let { recordsByPath[renamed.absolutePath] = it.copy(title = newName.trim()) }
                 }
-                refreshRecordings()
+                refreshRecordings(syncRemote = false)
             } catch (_: Exception) {
                 // Keep the local file unchanged when its remote rename fails.
             }
@@ -324,7 +348,7 @@ class AppController(
                 RecordingStore.delete(file)
                 audioIds.edit().remove(path).apply()
                 recordsByPath.remove(path)
-                refreshRecordings()
+                refreshRecordings(syncRemote = false)
             } catch (_: Exception) {
                 // Preserve the local copy if server deletion fails; user can retry.
             }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -44,6 +45,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +64,7 @@ import com.eonpulsetech.audioman.storage.SessionManager
 import com.eonpulsetech.audioman.ui.widgets.PlaybackControls
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.SharedFlow
 import java.io.File
 
 data class UiState(
@@ -76,10 +80,11 @@ fun AppFlow(
     permissionsLauncher: () -> Unit,
     onAccessibilitySettings: () -> Unit,
     refreshRecordings: () -> Unit,
+    syncRecordings: () -> Unit,
     recordingList: List<Recording>,
+    playbackPositionFlow: SharedFlow<Int>,
     onRecordingSelected: (File) -> Unit,
     playbackState: PlaybackState,
-    playbackPosition: Int,
     onPlaybackToggle: () -> Unit,
     onPlaybackSpeed: (Float) -> Unit,
     onPlaybackSeek: (Int) -> Unit,
@@ -96,6 +101,7 @@ fun AppFlow(
     aiSummary: String?,
     chatMessages: List<AudioChatMessage>,
     chatConversations: List<com.eonpulsetech.audioman.model.ChatConversation>,
+    onLoadRemoteAudioRecords: () -> Unit,
     onSummarizeAudio: (Int) -> Unit,
     onChatAboutAudio: (Int?, String) -> Unit,
     onRefreshChatHistory: () -> Unit,
@@ -131,7 +137,7 @@ fun AppFlow(
                     hasAccount = true
                     showRegister = false
                     loggedIn = true
-                    refreshRecordings()
+                    syncRecordings()
                 }
                 result
             },
@@ -164,7 +170,7 @@ fun AppFlow(
                         sharedPreferences.edit().putBoolean("has_account", true).apply()
                         hasAccount = true
                         loggedIn = true
-                        refreshRecordings()
+                        syncRecordings()
                     }
                     result
                 },
@@ -184,10 +190,10 @@ fun AppFlow(
                 loggedIn = false
             },
             recordings = recordingList,
-            onRefresh = refreshRecordings,
+            playbackPositionFlow = playbackPositionFlow,
+            onRefresh = syncRecordings,
             onItemSelected = onRecordingSelected,
             playbackState = playbackState,
-            playbackPosition = playbackPosition,
             onPlaybackToggle = onPlaybackToggle,
             onPlaybackSpeed = onPlaybackSpeed,
             onPlaybackSeek = onPlaybackSeek,
@@ -207,6 +213,7 @@ fun AppFlow(
             aiSummary = aiSummary,
             chatMessages = chatMessages,
             chatConversations = chatConversations,
+            onLoadRemoteAudioRecords = onLoadRemoteAudioRecords,
             onSummarizeAudio = onSummarizeAudio,
             onChatAboutAudio = onChatAboutAudio,
             onRefreshChatHistory = onRefreshChatHistory,
@@ -248,10 +255,10 @@ fun MainTabs(
     profileEmail: String,
     onLogout: () -> Unit,
     recordings: List<Recording>,
+    playbackPositionFlow: SharedFlow<Int>,
     onRefresh: () -> Unit,
     onItemSelected: (File) -> Unit,
     playbackState: PlaybackState,
-    playbackPosition: Int,
     onPlaybackToggle: () -> Unit,
     onPlaybackSpeed: (Float) -> Unit,
     onPlaybackSeek: (Int) -> Unit,
@@ -271,6 +278,7 @@ fun MainTabs(
     aiSummary: String?,
     chatMessages: List<AudioChatMessage>,
     chatConversations: List<com.eonpulsetech.audioman.model.ChatConversation>,
+    onLoadRemoteAudioRecords: () -> Unit,
     onSummarizeAudio: (Int) -> Unit,
     onChatAboutAudio: (Int?, String) -> Unit,
     onRefreshChatHistory: () -> Unit,
@@ -279,9 +287,9 @@ fun MainTabs(
     onToggleRecording: () -> Unit
 ) {
     val showRecorder = selectedTab == "Home" || selectedTab == "Recordings"
-    // Build the playback state from the slow position here, so the recording
-    // list only recomposes about once a second while audio is playing.
-    val stateForTabs = playbackState.copy(position = playbackPosition)
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == "AI Chat") onLoadRemoteAudioRecords()
+    }
     Scaffold(
         topBar = {
             if (selectedTab == "Home") {
@@ -359,9 +367,10 @@ fun MainTabs(
             when (selectedTab) {
                 "Home", "Recordings" -> RecorderScreen(
                     recordings = recordings,
+                    playbackPositionFlow = playbackPositionFlow,
                     onRefresh = onRefresh,
                     onItemSelected = onItemSelected,
-                    playbackState = stateForTabs,
+                    playbackState = playbackState,
                     onPlaybackToggle = onPlaybackToggle,
                     onPlaybackSpeed = onPlaybackSpeed,
                     onPlaybackSeek = onPlaybackSeek,
@@ -403,6 +412,7 @@ fun MainTabs(
 @Composable
 fun RecorderScreen(
     recordings: List<Recording>,
+    playbackPositionFlow: SharedFlow<Int>,
     onRefresh: () -> Unit,
     onItemSelected: (File) -> Unit,
     playbackState: PlaybackState,
@@ -415,6 +425,8 @@ fun RecorderScreen(
     onShareRecording: (File) -> Unit,
     audioSyncMessage: String?
 ) {
+    val playbackPosition by playbackPositionFlow.collectAsState(initial = playbackState.position)
+    val currentPlaybackState = playbackState.copy(position = playbackPosition)
     var isRefreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -432,6 +444,7 @@ fun RecorderScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
+            state = rememberLazyListState(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -516,7 +529,7 @@ fun RecorderScreen(
                         recording = recording,
                         isActive = isActive,
                         onClick = { onItemSelected(recording.file) },
-                        playbackState = playbackState,
+                        playbackState = currentPlaybackState,
                         onPlaybackToggle = onPlaybackToggle,
                         onPlaybackSpeed = onPlaybackSpeed,
                         onPlaybackSeek = onPlaybackSeek,

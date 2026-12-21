@@ -1,10 +1,8 @@
 package com.eonpulsetech.audioman.controller
 
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.StateFlow
@@ -36,8 +34,8 @@ class PlaybackController(
      * Keeping this separate from the shared UI state means the recording
      * list does not recompose while the audio is playing.
      */
-    private val _position = MutableSharedFlow<Int>(extraBufferCapacity = 1)
-    val positionFlow: SharedFlow<Int> = _position.asSharedFlow()
+    private val _position = MutableStateFlow(0)
+    val positionFlow: SharedFlow<Int> = _position.asStateFlow()
 
     private var lastEmitted = -1
 
@@ -45,10 +43,12 @@ class PlaybackController(
         scope.launch {
             while (isActive) {
                 delay(1000L)
-                val pos = player?.currentPosition ?: -1
+                val pos = player?.let { current ->
+                    runCatching { current.currentPosition }.getOrDefault(-1)
+                } ?: -1
                 if (pos >= 0 && pos != lastEmitted) {
                     lastEmitted = pos
-                    _position.tryEmit(pos)
+                    _position.value = pos
                 }
             }
         }
@@ -58,45 +58,81 @@ class PlaybackController(
 
     fun play(file: File) {
         stop()
-        player = android.media.MediaPlayer().apply {
-            setDataSource(file.absolutePath)
-            prepare()
-            setOnCompletionListener {
-                _state.update { it.copy(isPlaying = false, position = 0, activeFile = null) }
-                onStateUpdated(stateSnapshot())
+        val nextPlayer = android.media.MediaPlayer()
+        player = nextPlayer
+        try {
+            nextPlayer.setDataSource(file.absolutePath)
+            nextPlayer.setOnPreparedListener { prepared ->
+                if (player !== prepared) {
+                    prepared.release()
+                    return@setOnPreparedListener
+                }
+                val duration = prepared.duration
+                runCatching {
+                    prepared.setPlaybackParams(android.media.PlaybackParams().setSpeed(_state.value.speed))
+                }
+                _state.update {
+                    it.copy(activeFile = file, duration = duration, position = 0, isPlaying = true)
+                }
+                _position.value = 0
+                prepared.start()
             }
-            _state.update { it.copy(activeFile = file, isPlaying = false) }
-            val dur = duration
-            _state.update { it.copy(duration = dur) }
-            onStateUpdated(stateSnapshot())
-            start()
-            _state.update { it.copy(isPlaying = true, activeFile = file) }
-            onStateUpdated(stateSnapshot())
+            nextPlayer.setOnCompletionListener { completed ->
+                if (player === completed) {
+                    _state.update { it.copy(isPlaying = false, position = 0, activeFile = null) }
+                    completed.release()
+                    player = null
+                }
+            }
+            nextPlayer.setOnErrorListener { failedPlayer, _, _ ->
+                if (player === failedPlayer) {
+                    player = null
+                    _state.update { it.copy(isPlaying = false, position = 0, activeFile = null, duration = 0) }
+                    failedPlayer.release()
+                }
+                true
+            }
+            _state.update { it.copy(activeFile = file, isPlaying = false, position = 0, duration = 0) }
+            nextPlayer.prepareAsync()
+        } catch (_: Exception) {
+            if (player === nextPlayer) player = null
+            runCatching { nextPlayer.release() }
+            _state.update { it.copy(activeFile = null, isPlaying = false, position = 0, duration = 0) }
         }
     }
 
     fun toggle() {
         val st = _state.value
-        if (st.isPlaying) stop() else if (st.activeFile != null) play(st.activeFile) else {}
+        if (st.isPlaying) {
+            stop()
+        } else if (player != null) {
+            // A prepared player is waiting to start. Let its prepared callback do so.
+            return
+        } else if (st.activeFile != null) {
+            play(st.activeFile)
+        }
     }
 
     fun stop() {
-        player?.release()
+        player?.let { current -> runCatching { current.release() } }
         player = null
         _state.update { it.copy(isPlaying = false, position = 0) }
+        _position.value = 0
         onStateUpdated(stateSnapshot())
     }
 
     fun setSpeed(speed: Float) {
         val params = android.media.PlaybackParams().setSpeed(speed)
-        player?.setPlaybackParams(params)
+        player?.let { current -> runCatching { current.setPlaybackParams(params) } }
         _state.update { it.copy(speed = speed) }
         onStateUpdated(stateSnapshot())
     }
 
     fun seekTo(position: Int) {
-        player?.seekTo(position.coerceIn(0, _state.value.duration))
-        _state.update { it.copy(position = position) }
+        val safePosition = position.coerceIn(0, _state.value.duration)
+        player?.let { current -> runCatching { current.seekTo(safePosition) } }
+        _state.update { it.copy(position = safePosition) }
+        _position.value = safePosition
         onStateUpdated(stateSnapshot())
     }
 
@@ -104,14 +140,6 @@ class PlaybackController(
         scope.launch {
             _state.collect { state ->
                 onStateUpdated(state)
-
-                if (state.isPlaying) {
-                    player?.let { mp ->
-                        val pos = mp.currentPosition
-                        _state.update { it.copy(position = pos) }
-                        onStateUpdated(stateSnapshot())
-                    }
-                }
             }
         }
     }

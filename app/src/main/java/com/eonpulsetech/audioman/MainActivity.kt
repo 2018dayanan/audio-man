@@ -19,6 +19,7 @@ import androidx.core.content.FileProvider
 import com.eonpulsetech.audioman.controller.AppController
 import com.eonpulsetech.audioman.controller.AuthController
 import com.eonpulsetech.audioman.controller.PlaybackState
+import kotlinx.coroutines.flow.SharedFlow
 import com.eonpulsetech.audioman.storage.SessionManager
 import com.eonpulsetech.audioman.ui.screens.AppFlow
 import com.eonpulsetech.audioman.ui.theme.MyApplicationTheme
@@ -53,7 +54,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             MyApplicationTheme {
                 val uiState by appController.uiState.collectAsState()
-                val playbackPosition by appController.playbackPosition.collectAsState(initial = 0)
                 AppFlow(
                     sharedPreferences = getSharedPreferences("app_preferences", MODE_PRIVATE),
                     sessionManager = sessionManager,
@@ -61,14 +61,14 @@ class MainActivity : ComponentActivity() {
                     hasAudioPermission = hasAudioPermission,
                     permissionsLauncher = { requestMissingPermissions() },
                     onAccessibilitySettings = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                    refreshRecordings = { appController.refreshRecordings() },
+                    refreshRecordings = { appController.refreshRecordings(syncRemote = false) },
+                    syncRecordings = { appController.refreshRecordings(syncRemote = true) },
                     recordingList = uiState.recordings,
-                    playbackPosition = playbackPosition,
+                    playbackPositionFlow = appController.playbackPosition,
                     onRecordingSelected = { file -> appController.onRecordingSelected(file) },
                     playbackState = PlaybackState(
                         activeFile = uiState.activeRecording,
                         isPlaying = uiState.isPlaying,
-                        position = playbackPosition,
                         duration = uiState.playbackDuration,
                         speed = uiState.playbackSpeed
                     ),
@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
                     aiSummary = uiState.aiSummary,
                     chatMessages = uiState.chatMessages,
                     chatConversations = uiState.chatConversations,
+                    onLoadRemoteAudioRecords = { appController.loadRemoteAudioRecords() },
                     onSummarizeAudio = { appController.summarizeAudio(it) },
                     onChatAboutAudio = { id, question -> appController.chatAboutAudio(id, question) },
                     onRefreshChatHistory = { appController.refreshChatConversations() },
@@ -110,7 +111,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        appController.refreshRecordings()
+        // Returning from Settings or another activity should not start cloud
+        // uploads while the user is trying to interact with the app.
+        appController.refreshRecordings(syncRemote = false)
         appController.syncRecordingState()
         hasAudioPermission = ContextCompat.checkSelfPermission(
             this,
