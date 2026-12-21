@@ -465,7 +465,14 @@ private fun ChatBubble(message: AudioChatMessage) {
             )
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                if (!isUser) Text("Audi AI", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                if (!isUser) {
+                    Text(
+                        "Audi AI",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
                 Text(message.content, style = MaterialTheme.typography.bodyLarge)
             }
         }
@@ -474,7 +481,18 @@ private fun ChatBubble(message: AudioChatMessage) {
 
 @Composable
 private fun SuggestionChipText(label: String, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, shape = RoundedCornerShape(20.dp)) { Text(label, maxLines = 1) }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 1.dp
+    ) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.labelLarge
+        )
+    }
 }
 
 @Composable

@@ -1,6 +1,10 @@
 package com.eonpulsetech.audioman.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,10 +40,15 @@ fun ProfileScreen(
     val displayName = profileName.ifBlank { "Audi Man user" }
     val initial = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "A"
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier.fillMaxWidth()
         ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(16.dp)
+            ) {
             Box(
                 modifier = Modifier
                     .size(64.dp)
@@ -72,15 +81,25 @@ fun ProfileScreen(
                 )
             }
         }
+        }
 
         Spacer(Modifier.height(16.dp))
         Text("Settings", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
-        PermissionButtons(
-            onGrantPermissions = onGrantPermissions,
-            hasAudioPermission = hasAudioPermission,
-            onAccessibilitySettings = onAccessibilitySettings
-        )
+        ElevatedCard(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                PermissionButtons(
+                    onGrantPermissions = onGrantPermissions,
+                    hasAudioPermission = hasAudioPermission,
+                    onAccessibilitySettings = onAccessibilitySettings
+                )
+            }
+        }
 
         Spacer(Modifier.weight(1f))
         OutlinedButton(
