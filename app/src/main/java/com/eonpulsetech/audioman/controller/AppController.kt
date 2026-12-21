@@ -9,6 +9,9 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import com.eonpulsetech.audioman.model.Recording
 import com.eonpulsetech.audioman.model.RecordingStore
+import com.eonpulsetech.audioman.model.AudioRecord
+import com.eonpulsetech.audioman.model.AudioAiResult
+import com.eonpulsetech.audioman.model.AudioChatMessage
 import com.eonpulsetech.audioman.controller.PlaybackController
 import com.eonpulsetech.audioman.controller.PlaybackState
 import com.eonpulsetech.audioman.service.RecorderService
@@ -24,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 data class AppUiState(
@@ -38,7 +42,13 @@ data class AppUiState(
     val playbackSpeed: Float = 1f,
     val isPlaying: Boolean = false,
     val isRecording: Boolean = false,
-    val audioSyncMessage: String? = null
+    val audioSyncMessage: String? = null,
+    val remoteAudioRecords: List<AudioRecord> = emptyList(),
+    val aiBusy: Boolean = false,
+    val aiMessage: String? = null,
+    val aiTranscript: String? = null,
+    val aiSummary: String? = null,
+    val chatMessages: List<AudioChatMessage> = emptyList()
 )
 
 class AppController(
@@ -109,6 +119,12 @@ class AppController(
             scope.launch(Dispatchers.IO) {
                 _uiState.update { it.copy(audioSyncMessage = "Syncing recordings…") }
                 var failed = false
+                try {
+                    _uiState.update { it.copy(remoteAudioRecords = audioRepository.list()) }
+                } catch (exception: Exception) {
+                    failed = true
+                    _uiState.update { it.copy(audioSyncMessage = exception.message ?: "Could not load server recordings") }
+                }
                 // Upload every local file that has no persisted remote ID. Do not match
                 // by title: older recordings often share generic timestamp-based names.
                 files.forEach { recording ->
@@ -129,9 +145,74 @@ class AppController(
                         synchronized(uploadsInProgress) { uploadsInProgress.remove(path) }
                     }
                 }
+                try {
+                    _uiState.update { it.copy(remoteAudioRecords = audioRepository.list()) }
+                } catch (exception: Exception) {
+                    failed = true
+                    _uiState.update { it.copy(audioSyncMessage = exception.message ?: "Could not refresh server recordings") }
+                }
                 if (!failed) _uiState.update { it.copy(audioSyncMessage = null) }
             }
         }
+    }
+
+    fun summarizeAudio(recordId: Int) {
+        scope.launch {
+            _uiState.update { it.copy(aiBusy = true, aiMessage = "Generating Hindi transcript and summary…", aiTranscript = null, aiSummary = null, chatMessages = emptyList()) }
+            try {
+                val result = withContext(Dispatchers.IO) { audioRepository.summarize(recordId) }
+                _uiState.update {
+                    it.copy(
+                        aiBusy = false,
+                        aiMessage = null,
+                        aiTranscript = result.transcript,
+                        aiSummary = result.summary,
+                        remoteAudioRecords = it.remoteAudioRecords.map { record ->
+                            if (record.id == result.audioRecordId) record.copy(
+                                transcript = result.transcript,
+                                summary = result.summary
+                            ) else record
+                        }
+                    )
+                }
+                refreshRecordings()
+            } catch (exception: Exception) {
+                _uiState.update { it.copy(aiBusy = false, aiMessage = exception.message ?: "Could not summarize recording") }
+            }
+        }
+    }
+
+    /** Sends a chat message. A null [recordId] means normal chat with no audio. */
+    fun chatAboutAudio(recordId: Int?, question: String) {
+        val cleanQuestion = question.trim()
+        if (cleanQuestion.isEmpty()) return
+        val previous = _uiState.value.chatMessages
+        val history = previous.takeLast(12)
+        _uiState.update {
+            it.copy(
+                aiBusy = true,
+                aiMessage = null,
+                chatMessages = previous + AudioChatMessage("user", cleanQuestion)
+            )
+        }
+        scope.launch {
+            try {
+                val answer = withContext(Dispatchers.IO) {
+                    if (recordId == null) {
+                        audioRepository.generalChat(cleanQuestion, history)
+                    } else {
+                        audioRepository.chat(recordId, cleanQuestion, history)
+                    }
+                }
+                _uiState.update { it.copy(aiBusy = false, chatMessages = it.chatMessages + AudioChatMessage("assistant", answer)) }
+            } catch (exception: Exception) {
+                _uiState.update { it.copy(aiBusy = false, aiMessage = exception.message ?: "AI chat failed") }
+            }
+        }
+    }
+
+    fun resetAiConversation() {
+        _uiState.update { it.copy(aiMessage = null, aiTranscript = null, aiSummary = null, chatMessages = emptyList()) }
     }
 
     fun onAccessibilitySettings() {

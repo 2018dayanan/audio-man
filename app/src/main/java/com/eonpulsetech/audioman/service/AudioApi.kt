@@ -2,6 +2,8 @@ package com.eonpulsetech.audioman.service
 
 import com.eonpulsetech.audioman.config.ApiConstants
 import com.eonpulsetech.audioman.model.AudioRecord
+import com.eonpulsetech.audioman.model.AudioAiResult
+import com.eonpulsetech.audioman.model.AudioChatMessage
 import com.eonpulsetech.audioman.storage.SessionManager
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,9 +14,7 @@ import java.net.URL
 
 /** HTTP adapter for the authenticated /users/me/audio CRUD endpoints. */
 class AudioApi(private val session: SessionManager) {
-    fun list(): List<AudioRecord> = request("GET", ApiConstants.AUDIO_URL).let { json ->
-        val data = unwrap(json)
-        val array = data as? JSONArray ?: JSONArray()
+    fun list(): List<AudioRecord> = requestList(ApiConstants.AUDIO_URL).let { array ->
         (0 until array.length()).mapNotNull { index ->
             array.optJSONObject(index)?.let(AudioRecord::fromJson)
         }
@@ -32,6 +32,46 @@ class AudioApi(private val session: SessionManager) {
 
     fun delete(id: Int) {
         request("DELETE", "${ApiConstants.AUDIO_URL}/$id")
+    }
+
+    fun summarize(id: Int): AudioAiResult {
+        val data = unwrap(request("POST", "${ApiConstants.AUDIO_URL}/$id/summarize")) as JSONObject
+        return AudioAiResult(
+            audioRecordId = data.optInt("audio_record_id", id),
+            transcript = data.optString("transcript"),
+            summary = data.optString("summary")
+        )
+    }
+
+    fun chat(id: Int, question: String, history: List<AudioChatMessage>): String =
+        askAi("${ApiConstants.AUDIO_URL}/$id/chat", question, history)
+
+    /** Normal text chat, with no audio attached. */
+    fun generalChat(question: String, history: List<AudioChatMessage>): String =
+        askAi(ApiConstants.AI_CHAT_URL, question, history)
+
+    private fun askAi(endpoint: String, question: String, history: List<AudioChatMessage>): String {
+        val historyJson = JSONArray()
+        history.takeLast(12).forEach { message ->
+            historyJson.put(JSONObject().put("role", message.role).put("content", message.content))
+        }
+        val body = JSONObject().put("question", question).put("history", historyJson)
+        val data = unwrap(postJson(endpoint, body)) as JSONObject
+        return data.optString("answer").takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("The AI returned an empty answer")
+    }
+
+    private fun postJson(endpoint: String, body: JSONObject): JSONObject {
+        val connection = open("POST", endpoint).apply {
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+        }
+        try {
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            return readJson(connection)
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun request(method: String, endpoint: String): JSONObject {
@@ -85,17 +125,47 @@ class AudioApi(private val session: SessionManager) {
             session.getAuthHeader()?.let { setRequestProperty("Authorization", it) }
         }
 
-    private fun readJson(connection: HttpURLConnection): JSONObject {
+    private fun requestList(endpoint: String): JSONArray {
+        val connection = open("GET", endpoint)
+        try {
+            val text = readText(connection)
+            val trimmed = text.trim()
+            if (trimmed.startsWith("[")) return JSONArray(trimmed)
+            if (trimmed.startsWith("{")) {
+                val json = JSONObject(trimmed)
+                for (key in listOf("data", "items", "results", "audios", "records")) {
+                    json.optJSONArray(key)?.let { return it }
+                }
+                val data = json.optJSONObject("data")
+                if (data != null) {
+                    for (key in listOf("items", "results", "audios", "records")) {
+                        data.optJSONArray(key)?.let { return it }
+                    }
+                }
+                return JSONArray()
+            }
+            throw IllegalStateException("Audio request returned an unexpected response")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun readText(connection: HttpURLConnection): String {
         val code = connection.responseCode
         val stream = if (code in 200..299) connection.inputStream else connection.errorStream
         val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-        val json = runCatching { JSONObject(text) }.getOrElse { JSONObject().put("detail", text) }
         if (code !in 200..299) {
-            val detail = json.opt("detail")
-            val message = if (detail is String) detail else json.optString("message", "Audio request failed ($code)")
+            val json = runCatching { JSONObject(text) }.getOrNull()
+            val detail = json?.opt("detail")
+            val message = if (detail is String) detail else json?.optString("message", "Audio request failed ($code)") ?: "Audio request failed ($code)"
             throw IllegalStateException(message)
         }
-        return json
+        return text
+    }
+
+    private fun readJson(connection: HttpURLConnection): JSONObject {
+        val text = readText(connection)
+        return runCatching { JSONObject(text) }.getOrElse { JSONObject().put("detail", text) }
     }
 
     private fun unwrap(json: JSONObject): Any =

@@ -13,14 +13,14 @@ class SessionManager(context: Context) {
 
     fun saveToken(accessToken: String, tokenType: String) {
         preferences.edit()
-            .putString(KEY_TOKEN, accessToken)
-            .putString(KEY_TOKEN_TYPE, tokenType)
+            .putString(KEY_TOKEN, accessToken.trim())
+            .putString(KEY_TOKEN_TYPE, tokenType.trim().ifBlank { "bearer" })
             .apply()
     }
 
-    fun getToken(): String? = preferences.getString(KEY_TOKEN, null)
+    fun getToken(): String? = preferences.getString(KEY_TOKEN, null)?.trim()?.takeIf { it.isNotBlank() }
 
-    fun getTokenType(): String = preferences.getString(KEY_TOKEN_TYPE, "bearer") ?: "bearer"
+    fun getTokenType(): String = preferences.getString(KEY_TOKEN_TYPE, "bearer")?.trim()?.ifBlank { "bearer" } ?: "bearer"
 
     fun getAuthHeader(): String? = getToken()?.let { "${getTokenType()} $it" }
 

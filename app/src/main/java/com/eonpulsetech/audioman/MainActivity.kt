@@ -85,6 +85,15 @@ class MainActivity : ComponentActivity() {
                     },
                     isRecording = uiState.isRecording,
                     audioSyncMessage = uiState.audioSyncMessage,
+                    remoteAudioRecords = uiState.remoteAudioRecords,
+                    aiBusy = uiState.aiBusy,
+                    aiMessage = uiState.aiMessage,
+                    aiTranscript = uiState.aiTranscript,
+                    aiSummary = uiState.aiSummary,
+                    chatMessages = uiState.chatMessages,
+                    onSummarizeAudio = { appController.summarizeAudio(it) },
+                    onChatAboutAudio = { id, question -> appController.chatAboutAudio(id, question) },
+                    onResetAiConversation = { appController.resetAiConversation() },
                     onToggleRecording = {
                         if (!hasAudioPermission) requestMissingPermissions()
                         else appController.toggleRecording()

@@ -32,13 +32,22 @@ object ApiClient {
             is RawResponse.Success -> {
                 Log.d(TAG, "Login response code=${response.code} body=${maskToken(response.body)}")
                 runCatching {
-                    val json = JSONObject(response.body)
+                    // The server wraps JSON in {"status","message","data"}.
+                    val root = JSONObject(response.body)
+                    val json = root.optJSONObject("data") ?: root
                     AuthToken(
-                        accessToken = json.optString("access_token"),
-                        tokenType = json.optString("token_type", "bearer")
+                        accessToken = json.optString("access_token").trim(),
+                        tokenType = json.optString("token_type", "bearer").ifBlank { "bearer" }
                     )
                 }.fold(
-                    onSuccess = { ApiResult.Success(it) },
+                    onSuccess = {
+                        if (it.accessToken.isBlank()) {
+                            Log.d(TAG, "Login parse error: empty access_token")
+                            ApiResult.Error("The server did not send a login token.")
+                        } else {
+                            ApiResult.Success(it)
+                        }
+                    },
                     onFailure = {
                         Log.d(TAG, "Login parse error: ${it.message}")
                         ApiResult.Error("Unexpected server response.")
@@ -66,7 +75,8 @@ object ApiClient {
             is RawResponse.Success -> {
                 Log.d(TAG, "Register response code=${response.code} body=${response.body}")
                 runCatching {
-                    parseUser(JSONObject(response.body))
+                    val root = JSONObject(response.body)
+                    parseUser(root.optJSONObject("data") ?: root)
                 }.fold(
                     onSuccess = { ApiResult.Success(it) },
                     onFailure = {

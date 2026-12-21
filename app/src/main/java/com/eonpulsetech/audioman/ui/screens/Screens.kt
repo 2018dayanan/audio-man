@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -53,6 +54,8 @@ import com.eonpulsetech.audioman.controller.AuthController
 import com.eonpulsetech.audioman.controller.PlaybackState
 import com.eonpulsetech.audioman.model.ApiResult
 import com.eonpulsetech.audioman.model.Recording
+import com.eonpulsetech.audioman.model.AudioRecord
+import com.eonpulsetech.audioman.model.AudioChatMessage
 import com.eonpulsetech.audioman.storage.SessionManager
 import com.eonpulsetech.audioman.ui.widgets.PlaybackControls
 import kotlinx.coroutines.delay
@@ -84,6 +87,15 @@ fun AppFlow(
     onShareRecording: (File) -> Unit,
     isRecording: Boolean,
     audioSyncMessage: String?,
+    remoteAudioRecords: List<AudioRecord>,
+    aiBusy: Boolean,
+    aiMessage: String?,
+    aiTranscript: String?,
+    aiSummary: String?,
+    chatMessages: List<AudioChatMessage>,
+    onSummarizeAudio: (Int) -> Unit,
+    onChatAboutAudio: (Int?, String) -> Unit,
+    onResetAiConversation: () -> Unit,
     onToggleRecording: () -> Unit
 ) {
     var onboardingComplete by remember {
@@ -182,6 +194,15 @@ fun AppFlow(
             onShareRecording = onShareRecording,
             isRecording = isRecording,
             audioSyncMessage = audioSyncMessage,
+            remoteAudioRecords = remoteAudioRecords,
+            aiBusy = aiBusy,
+            aiMessage = aiMessage,
+            aiTranscript = aiTranscript,
+            aiSummary = aiSummary,
+            chatMessages = chatMessages,
+            onSummarizeAudio = onSummarizeAudio,
+            onChatAboutAudio = onChatAboutAudio,
+            onResetAiConversation = onResetAiConversation,
             onToggleRecording = onToggleRecording
         )
     }
@@ -233,6 +254,15 @@ fun MainTabs(
     onShareRecording: (File) -> Unit,
     isRecording: Boolean,
     audioSyncMessage: String?,
+    remoteAudioRecords: List<AudioRecord>,
+    aiBusy: Boolean,
+    aiMessage: String?,
+    aiTranscript: String?,
+    aiSummary: String?,
+    chatMessages: List<AudioChatMessage>,
+    onSummarizeAudio: (Int) -> Unit,
+    onChatAboutAudio: (Int?, String) -> Unit,
+    onResetAiConversation: () -> Unit,
     onToggleRecording: () -> Unit
 ) {
     val showRecorder = selectedTab == "Home" || selectedTab == "Recordings"
@@ -287,7 +317,7 @@ fun MainTabs(
         },
         bottomBar = {
             NavigationBar {
-                listOf("Home", "Recordings", "Profile").forEach { tab ->
+                listOf("Home", "Recordings", "AI Chat", "Profile").forEach { tab ->
                     NavigationBarItem(
                         selected = selectedTab == tab,
                         onClick = { onTabSelected(tab) },
@@ -296,6 +326,7 @@ fun MainTabs(
                                 when (tab) {
                                     "Home" -> "\u2302"
                                     "Recordings" -> "\u266B"
+                                    "AI Chat" -> "AI"
                                     else -> "\u25CF"
                                 }
                             )
@@ -323,6 +354,18 @@ fun MainTabs(
                     onDeleteRecording = onDeleteRecording,
                     onShareRecording = onShareRecording,
                     audioSyncMessage = audioSyncMessage
+                )
+                "AI Chat" -> AudioAiScreen(
+                    records = remoteAudioRecords,
+                    isBusy = aiBusy,
+                    message = aiMessage,
+                    transcript = aiTranscript,
+                    summary = aiSummary,
+                    chatMessages = chatMessages,
+                    onRefresh = onRefresh,
+                    onSummarize = onSummarizeAudio,
+                    onSendMessage = onChatAboutAudio,
+                    onReset = onResetAiConversation
                 )
                 else -> ProfileScreen(
                     onGrantPermissions = onGrantPermissions,

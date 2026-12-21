@@ -10,7 +10,9 @@ data class AudioRecord(
     val contentType: String,
     val sizeBytes: Long,
     val createdAt: String,
-    val updatedAt: String
+    val updatedAt: String,
+    val transcript: String? = null,
+    val summary: String? = null
 ) {
     companion object {
         fun fromJson(json: org.json.JSONObject): AudioRecord = AudioRecord(
@@ -23,7 +25,13 @@ data class AudioRecord(
             contentType = json.optString("content_type", "audio/mp4"),
             sizeBytes = json.optLong("size_bytes"),
             createdAt = json.optString("created_at"),
-            updatedAt = json.optString("updated_at")
+            updatedAt = json.optString("updated_at"),
+            transcript = json.optString("transcript").takeUnless { it == "null" || it.isBlank() },
+            summary = json.optString("summary").takeUnless { it == "null" || it.isBlank() }
         )
     }
 }
+
+data class AudioChatMessage(val role: String, val content: String)
+
+data class AudioAiResult(val audioRecordId: Int, val transcript: String, val summary: String)
